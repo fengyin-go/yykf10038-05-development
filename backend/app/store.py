@@ -11,13 +11,22 @@ from app.seed import SEED_ROWS
 
 
 class Store:
+    # 成果取证域的内部表，不属于通用业务模块（不进入 /api/overview 与健康检查计数）。
+    EVIDENCE_TABLES = {
+        "evidence_loan",
+        "evidence_objection",
+        "evidence_retention",
+        "evidence_delivery",
+        "evidence_correction",
+    }
+
     def __init__(self) -> None:
         self._tables: dict[str, list[dict[str, Any]]] = {
             name: [dict(row) for row in rows] for name, rows in SEED_ROWS.items()
         }
 
     def module_names(self) -> list[str]:
-        return sorted(self._tables)
+        return sorted(name for name in self._tables if name not in self.EVIDENCE_TABLES)
 
     def rows(self, module: str) -> list[dict[str, Any]]:
         return self._tables.setdefault(module, [])
@@ -35,6 +44,23 @@ class Store:
             if row.get(field) == value:
                 results.append(row)
         return results
+
+    def next_id(self, module: str) -> int:
+        """生成模块内下一个自增主键。"""
+        return max((int(row.get("id", 0)) for row in self.rows(module)), default=0) + 1
+
+    def append(self, module: str, row: dict[str, Any]) -> dict[str, Any]:
+        """向模块表追加一条记录，缺省补齐自增 id。"""
+        row.setdefault("id", self.next_id(module))
+        self.rows(module).append(row)
+        return row
+
+    def find_loan(self, loan_no: str) -> dict[str, Any] | None:
+        """按借阅号查找证据借阅联。"""
+        for row in self.rows("evidence_loan"):
+            if row.get("loan_no") == loan_no:
+                return row
+        return None
 
     def cross_linked(
         self,

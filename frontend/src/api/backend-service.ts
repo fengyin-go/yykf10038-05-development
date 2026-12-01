@@ -85,3 +85,67 @@ export async function loadReportSummary(reportId: number): Promise<any> {
   if (!response.ok) throw new Error('报告汇总加载失败')
   return await response.json()
 }
+
+// --- 成果取证台 API ---
+
+import type { EvidenceDesk, EvidenceEnvelope } from '@/data/types'
+
+async function evidencePost<T = any>(path: string, body: Record<string, unknown> = {}): Promise<EvidenceEnvelope<T>> {
+  const response = await request(`/api/evidence${path}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) throw new Error('取证接口请求失败')
+  return await response.json()
+}
+
+export async function loadEvidenceDesk(): Promise<EvidenceEnvelope<EvidenceDesk>> {
+  const response = await request('/api/evidence/desk')
+  if (!response.ok) throw new Error('成果取证台加载失败')
+  return await response.json()
+}
+
+export const evidenceApi = {
+  applyLoan: (projectId: number, observationId: number, applicant: string, remark?: string) =>
+    evidencePost('/loans/apply', { project_id: projectId, observation_id: observationId, applicant, remark }),
+  issueLoan: (loanNo: string, issuer = '观测审核员周明') =>
+    evidencePost('/loans/issue', { loan_no: loanNo, issuer }),
+  renewLoan: (loanNo: string, operator = '项目成员') =>
+    evidencePost('/loans/renew', { loan_no: loanNo, operator }),
+  rejectLoan: (loanNo: string, reason: string, issuer = '观测审核员周明') =>
+    evidencePost('/loans/reject', { loan_no: loanNo, issuer, reason }),
+  reviewLoan: (loanNo: string) =>
+    request(`/api/evidence/loans/${encodeURIComponent(loanNo)}/review`).then((r) => r.json()),
+  registerObjection: (observationId: number, reason: string, recorder = '观测审核员周明') =>
+    evidencePost('/objections', { observation_id: observationId, reason, recorder }),
+  reviewObjection: (objectionId: number, uphold: boolean, note: string, reviewer = '复核员郑洁') =>
+    evidencePost(`/objections/${objectionId}/review`, { uphold, note, reviewer }),
+  requestRetention: (loanNo: string, reason: string, reviewer = '复核员郑洁') =>
+    evidencePost('/retentions', { loan_no: loanNo, reason, reviewer, source_loan_no: loanNo }),
+  liftRetention: (retentionId: number, note: string, reviewer = '复核员郑洁') =>
+    evidencePost(`/retentions/${retentionId}/lift`, { note, reviewer }),
+  submitDelivery: (projectId: number, loanNos: string[], operator: string, remark?: string) =>
+    evidencePost('/deliveries/submit', { project_id: projectId, loan_nos: loanNos, operator, remark }),
+  receiveDelivery: (deliveryId: number, receiver: string) =>
+    evidencePost(`/deliveries/${deliveryId}/receive`, { receiver }),
+  approveDelivery: (deliveryId: number, operator = '审定人李华') =>
+    evidencePost(`/deliveries/${deliveryId}/approve`, { operator }),
+  issueCorrection: (
+    deliveryId: number,
+    observationId: number,
+    correctedPosition: string,
+    note: string,
+    operator = '观测审核员周明',
+  ) =>
+    evidencePost('/corrections/issue', {
+      delivery_id: deliveryId,
+      observation_id: observationId,
+      corrected_position: correctedPosition,
+      note,
+      operator,
+    }),
+  signCorrection: (correctionId: number, receiver: string) =>
+    evidencePost(`/corrections/${correctionId}/sign`, { receiver }),
+  traceSample: (seriesId: string) =>
+    request(`/api/evidence/trace/${encodeURIComponent(seriesId)}`).then((r) => r.json()),
+}

@@ -11,11 +11,14 @@
 .
 ├── frontend/                 Vue 3 + Vite + TypeScript 前端
 │   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
-│   ├── src/data/modules.ts              18个业务模块配置
+│   ├── src/views/EvidenceDesk.vue       成果取证台（借阅联/异议/留卷/结题/补正）
+│   ├── src/data/modules.ts              业务模块配置
 │   ├── src/api/              统一请求封装
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/evidence.py  成果取证台专用接口（/api/evidence/*）
+│   ├── app/services/evidence.py 取证领域逻辑（借阅联、异议、留卷、结题件、补正）
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
 │   ├── app/services/base.py     共享服务骨架
 │   └── app/store.py          内存数据仓库与示例数据
@@ -77,3 +80,19 @@ npm run dev
 - 每个业务模块的领域逻辑位于 `backend/app/services/`。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 成果取证台
+
+科研合作结题归档的取证视图（导航「成果取证台」，路由 `/evidence`，接口前缀 `/api/evidence`），
+分两栏展示**已领用的记录**（证据借阅联）和**仍需复核的异议**，并串联留卷核查、结题件与补正：
+
+| 单据 | 关键流程 | 规则 |
+| --- | --- | --- |
+| 证据借阅联 `evidence_loan` | 申请 → 观测审核员签发（冻结当时版本快照）→ 续办/拒签 | 新申请不能领取被标记存疑的观测；未获准合作项目不能借阅；同一项目对同一观测同一版本重复借阅只留一张可续办申请；已签发联始终可凭快照复查当时记录 |
+| 异议 `evidence_objection` | 审核员登记（观测随即标记存疑）→ 复核员核对样点图 | 允许附具异议说明交付结题；已签发的原准用联不因异议失效 |
+| 留卷核查 `evidence_retention` | 复核员签发前提请留卷，或凭原借阅号申请暂缓封卷 | 留卷未解除不得签发/审定归档；原准用资格保留 |
+| 结题件 `evidence_delivery` | 项目凭借阅联送审 → 合作单位收件登记 → 审定人审定归档 | 核验项目与当前可办理资格；不能拿别的项目的借阅联办结；结题单逐联注明使用版本及是否仍有异议 |
+| 补正 `evidence_correction` | 已归档版本只能另发补正 → 合作单位签收 | 位置更正后凭留卷记录或补正签收，反查成果实际采用的样点（`/api/evidence/trace/{series_id}`） |
+
+- 科研合作模块的「结题归档」动作已改为引导至取证台办理，状态由取证流程在审定归档时落定。
+- 物种观测的「标记存疑 / 复核确认」会同步取证标记 `evidence_flag`，观测按 `series_id` + `record_version` 管理同一样点的多个版本。
